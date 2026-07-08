@@ -4,6 +4,8 @@
 
 ### New Features
 
+Automatic Book Covers: Covers are now fetched automatically from OpenLibrary and Google Books. After every sync/upload the server downloads covers for books that don't have one, and opening a book without a cover triggers a one-off lookup. The manual "Cover Selector" now searches both providers (and works for non-English titles) and shows which provider each result comes from. Configurable via `COVERS_AUTO_FETCH`, `GOOGLE_BOOKS_API_KEY`, `COVERS_AUTO_FETCH_CONCURRENCY` and `COVERS_MISS_RETRY_DAYS`.
+
 Bulk Annotation Sync: The "Synchronize data" button now syncs all annotations from all books in your reading history at once (previously only the currently open book). Sync on suspend still syncs statistics and annotations for the currently open book only (keeping suspend snappy).
 
 ### Bug Fixes

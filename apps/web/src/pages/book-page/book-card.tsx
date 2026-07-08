@@ -22,6 +22,7 @@ import {
 } from '@tabler/icons-react';
 import { JSX, useState } from 'react';
 import { API_URL } from '../../api/api';
+import { autoFetchCover } from '../../api/open-library';
 import { formatRelativeDate } from '../../utils/dates';
 import { BookPageCoverSelector } from './components/book-page-cover-selector';
 
@@ -38,10 +39,23 @@ export function BookCard({ book }: BookCardProps): JSX.Element {
   const [isCoverSelectorOpened, { open: openCoverSelector, close: closeCoverSelector }] =
     useDisclosure(false);
   const [coverVersion, setCoverVersion] = useState(0);
+  const [triedAutoFetch, setTriedAutoFetch] = useState(false);
 
   const handleCoverChange = () => {
     setCoverVersion((v) => v + 1);
     closeCoverSelector();
+  };
+
+  // When a book has no local cover yet, ask the server to fetch one once.
+  const handleCoverError = async () => {
+    if (triedAutoFetch) return;
+    setTriedAutoFetch(true);
+    try {
+      await autoFetchCover(book.id);
+      setCoverVersion((v) => v + 1);
+    } catch {
+      // No cover could be found automatically — the placeholder stays.
+    }
   };
 
   return (
@@ -63,6 +77,7 @@ export function BookCard({ book }: BookCardProps): JSX.Element {
           alt={book.title}
           radius="md"
           fallbackSrc="/book-placeholder-small.png"
+          onError={handleCoverError}
         />
         <Tooltip label="Change cover" position="right" withArrow>
           <ActionIcon

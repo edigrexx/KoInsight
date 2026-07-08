@@ -28,10 +28,25 @@
 - 📱 Multi-device support
 - 📤 Manual .sqlite upload supported
 - ♻️ Act as a KOReader (kosync) sync server
+- 🖼️ Automatic book covers (OpenLibrary + Google Books)
 - 🏠 Fully self-hostable (Docker image available)
 
+# Book covers
+
+KOReader's database does not contain cover images, so KoInsight fetches them
+from external providers (OpenLibrary and Google Books):
+
+- **Automatic:** after every sync/upload, the server looks up covers for any
+  book that doesn't have one yet and downloads the best match in the background.
+  Opening a book without a cover also triggers a one-off lookup.
+- **Manual override:** the "Cover Selector" tab lets you search both providers
+  by title/author and pick a cover, or upload your own image.
+
+Covers are cached under `data/covers`. Books with no match are retried
+periodically (see `COVERS_MISS_RETRY_DAYS`). Auto-fetch can be tuned via the
+[environment variables](#environment-variables) below.
+
 # Screenshots
-<p><strong>Note:</strong>As of 2025-10-15 covers are not (yet) automatically displayed, as they are not part of the KOReader-generated database. If you want to see covers, you'll need to add them once per book. The UI offers a search by title and upload of images under the tab 'Cover Selector'.</p>
 
 <table>
   <tr>
@@ -74,6 +89,8 @@ services:
 Run `docker compose up -d`.
 
 # Configuration
+
+## Environment variables
 KoInsight can be configured using the following environment variables:
 
 - `HOSTNAME`: The hostname or IP address where the server will listen.<br>
@@ -84,6 +101,16 @@ KoInsight can be configured using the following environment variables:
   *Default:* `100`
 - `DATA_PATH`: Path to the directory where KoInsight data (such as stats or uploads) will be stored.<br>
   *Default:* `../../../data` or `/app/data` in Docker.
+
+### Covers
+- `COVERS_AUTO_FETCH`: Automatically fetch missing covers after a sync/upload (`true`/`false`).<br>
+  *Default:* `true`
+- `GOOGLE_BOOKS_API_KEY`: Optional Google Books API key. Google Books works without a key for light usage; a key raises rate limits and reliability.<br>
+  *Default:* _(none)_
+- `COVERS_AUTO_FETCH_CONCURRENCY`: How many covers to fetch in parallel in the background job.<br>
+  *Default:* `3`
+- `COVERS_MISS_RETRY_DAYS`: Days to wait before retrying a book whose cover couldn't be found.<br>
+  *Default:* `14`
 
 # Usage
 

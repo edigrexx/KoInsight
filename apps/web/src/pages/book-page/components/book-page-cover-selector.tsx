@@ -1,10 +1,10 @@
-import { Book } from '@koinsight/common/types/book';
-import { ActionIcon, Box, Button, Flex, Image, Skeleton, TextInput, Tooltip } from '@mantine/core';
+import { Book, CoverSearchResult } from '@koinsight/common/types';
+import { Badge, Box, Button, Flex, Image, Skeleton, Text, TextInput, Tooltip } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { IconSearch } from '@tabler/icons-react';
 import { JSX, useEffect, useState } from 'react';
 import { listCovers, saveCover } from '../../../api/open-library';
 
-import { IconSearch } from '@tabler/icons-react';
 import style from './book-page-cover-selector.module.css';
 
 type BookPageCoverSelectorProps = {
@@ -12,62 +12,64 @@ type BookPageCoverSelectorProps = {
   onSave?: () => void;
 };
 
+const SOURCE_LABELS: Record<CoverSearchResult['source'], string> = {
+  openlibrary: 'Open Library',
+  googlebooks: 'Google Books',
+};
+
 export function BookPageCoverSelector({
   book,
   onSave: onSaveCover,
 }: BookPageCoverSelectorProps): JSX.Element {
-  const [state, setState] = useState<{
-    data: string[] | null;
-    query: string | null;
-    isLoading: boolean;
-    loadedCovers: string[];
-    isSavingCovers: boolean;
-  }>({
-    data: null,
-    query: `${book.title} ${book.authors}`,
-    isLoading: false,
-    loadedCovers: [],
-    isSavingCovers: false,
-  });
+  const [query, setQuery] = useState(`${book.title} ${book.authors}`.trim());
+  const [results, setResults] = useState<CoverSearchResult[] | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loaded, setLoaded] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    setState((prev) => ({ ...prev, query: `${book.title} ${book.authors}` }));
+    setQuery(`${book.title} ${book.authors}`.trim());
   }, [book]);
 
   const onSearch = async () => {
-    setState((prev) => ({
-      isLoading: true,
-      query: prev.query || book.title,
-      data: null,
-      loadedCovers: [],
-      isSavingCovers: false,
-    }));
-    const coverIds = await listCovers(state.query || book.title);
-    setState((prev) => ({ ...prev, isLoading: false, data: coverIds }));
+    setIsLoading(true);
+    setResults(null);
+    setLoaded([]);
+    try {
+      const covers = await listCovers(query || book.title);
+      setResults(covers);
+    } catch {
+      notifications.show({
+        title: 'Search failed',
+        message: 'Unable to search for covers right now.',
+        color: 'red',
+        position: 'top-center',
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const onSave = async (coverId: string) => {
-    setState((prev) => ({ ...prev, isSavingCovers: true }));
-    saveCover(book.id, coverId ?? '')
-      .then(() =>
-        notifications.show({
-          title: 'Cover saved',
-          message: 'Cover saved successfully.',
-          position: 'top-center',
-        })
-      )
-      .catch(() =>
-        notifications.show({
-          title: 'Error saving cover',
-          message: `Unable to save cover for ${book.title}.`,
-          color: 'red',
-          position: 'top-center',
-        })
-      )
-      .finally(() => {
-        setState((prev) => ({ ...prev, isSavingCovers: false }));
-        onSaveCover?.();
+  const onSave = async (cover: CoverSearchResult) => {
+    setIsSaving(true);
+    try {
+      await saveCover(book.id, cover.fullUrl);
+      notifications.show({
+        title: 'Cover saved',
+        message: 'Cover saved successfully.',
+        position: 'top-center',
       });
+      onSaveCover?.();
+    } catch {
+      notifications.show({
+        title: 'Error saving cover',
+        message: `Unable to save cover for ${book.title}.`,
+        color: 'red',
+        position: 'top-center',
+      });
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -76,48 +78,57 @@ export function BookPageCoverSelector({
         <TextInput
           placeholder="Search query..."
           w={300}
-          color="violet"
-          value={state.query || ''}
+          value={query}
           onKeyUp={(e) => (e.code === 'Enter' ? onSearch() : null)}
-          onChange={(e) => setState((prev) => ({ ...prev, query: e.target.value }))}
+          onChange={(e) => setQuery(e.target.value)}
         />
         <Button
           color="violet"
           variant="filled"
           onClick={onSearch}
           leftSection={<IconSearch size={16} />}
-          loading={state.isLoading}
+          loading={isLoading}
         >
           Search
         </Button>
       </Flex>
+
+      {results?.length === 0 && !isLoading && (
+        <Text mt="lg" c="dimmed" size="sm">
+          No covers found. Try simplifying the query to just the title, or the title and author.
+        </Text>
+      )}
+
       <Flex mt="lg" gap={16} direction="row" wrap="wrap">
-        {state.data?.map((coverId) => (
+        {results?.map((cover) => (
           <Box
-            key={coverId}
-            onClick={() => onSave(coverId)}
+            key={cover.fullUrl}
+            onClick={() => !isSaving && onSave(cover)}
             style={{ cursor: 'pointer', position: 'relative' }}
           >
-            <Skeleton
-              visible={!state.loadedCovers.includes(coverId) || state.isSavingCovers}
-              height={250}
-            >
+            <Skeleton visible={!loaded.includes(cover.fullUrl) || isSaving} height={250}>
               <Tooltip position="top" label="Click to save cover" withArrow>
-                <Image
-                  src={`https://covers.openlibrary.org/b/id/${coverId}-L.jpg`}
-                  h={250}
-                  w={180}
-                  fit="contain"
-                  style={{ width: state.loadedCovers.includes(coverId) ? 'auto' : 150 }}
-                  onLoad={() =>
-                    setState((prev) => ({
-                      ...prev,
-                      loadedCovers: [...prev.loadedCovers, coverId],
-                    }))
-                  }
-                  fallbackSrc="/book-placeholder-small.png"
-                  className={style.Cover}
-                />
+                <Box pos="relative">
+                  <Image
+                    src={cover.thumbnailUrl}
+                    h={250}
+                    w={180}
+                    fit="contain"
+                    style={{ width: loaded.includes(cover.fullUrl) ? 'auto' : 150 }}
+                    onLoad={() => setLoaded((prev) => [...prev, cover.fullUrl])}
+                    onError={() => setLoaded((prev) => [...prev, cover.fullUrl])}
+                    fallbackSrc="/book-placeholder-small.png"
+                    className={style.Cover}
+                  />
+                  <Badge
+                    size="xs"
+                    variant="filled"
+                    color="dark"
+                    style={{ position: 'absolute', bottom: 6, left: 6, opacity: 0.85 }}
+                  >
+                    {SOURCE_LABELS[cover.source]}
+                  </Badge>
+                </Box>
               </Tooltip>
             </Skeleton>
           </Box>
