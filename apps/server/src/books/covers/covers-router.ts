@@ -3,6 +3,7 @@ import { unlink } from 'fs';
 import multer from 'multer';
 import { appConfig } from '../../config';
 import { getBookById } from '../get-book-by-id-middleware';
+import { CoverAutoFetchService } from './cover-auto-fetch-service';
 import { CoversService } from './covers-service';
 
 const router = Router({ mergeParams: true });
@@ -22,6 +23,26 @@ router.get('/', getBookById, async (req: Request, res: Response) => {
     }
   } catch (error) {
     console.error('Error fetching cover:', error);
+    res.status(500).send({ error: 'Error fetching cover' });
+  }
+});
+
+/**
+ * Fetch a cover for this book on demand from external providers.
+ * Used when a book has no cover yet so it can be populated automatically.
+ */
+router.post('/auto', getBookById, async (req: Request, res: Response) => {
+  const book = req.book!;
+
+  try {
+    const saved = await CoverAutoFetchService.fetchOnDemand(book);
+    if (saved) {
+      res.send({ status: 'Cover fetched' });
+    } else {
+      res.status(404).send({ error: 'No cover found' });
+    }
+  } catch (error) {
+    console.error('Error auto-fetching cover:', error);
     res.status(500).send({ error: 'Error fetching cover' });
   }
 });
